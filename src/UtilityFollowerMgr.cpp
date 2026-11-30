@@ -11,12 +11,28 @@
 #include "Map.h"
 #include "MotionMaster.h"
 #include "Player.h"
+#ifdef MOD_PLAYERBOTS
+#include "PlayerbotMgr.h"
+#endif
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "TemporarySummon.h"
 #include "UtilityFollowerAI.h"
 #include "UtilityFollowerConfig.h"
 #include "WorldSession.h"
+
+namespace
+{
+    inline bool HasPlayerbotAI(Player const* player)
+    {
+#ifdef MOD_PLAYERBOTS
+        return player && PlayerbotsMgr::instance().GetPlayerbotAI(const_cast<Player*>(player)) != nullptr;
+#else
+        (void)player;
+        return false;
+#endif
+    }
+}
 
 UtilityFollowerMgr* UtilityFollowerMgr::instance()
 {
@@ -397,7 +413,10 @@ void UtilityFollowerMgr::TeachFollowerSpell(Player* player, uint32 spellId)
 
 void UtilityFollowerMgr::SyncSpellsOnLogin(Player* player)
 {
-    if (!sUtilityFollowerConfig->Enable || !sUtilityFollowerConfig->SpellsSyncOnLogin || !IsRealPlayer(player))
+    // OnPlayerLogin fires before a bot's PlayerbotAI is registered, so IsRealPlayer cannot detect bots here;
+    // the headless-session check is retained only in this login context.
+    if (!sUtilityFollowerConfig->Enable || !sUtilityFollowerConfig->SpellsSyncOnLogin || !IsRealPlayer(player) ||
+        !player->GetSession() || player->GetSession()->IsHeadless())
         return;
 
     uint8 level = player->GetLevel();
@@ -614,18 +633,10 @@ void UtilityFollowerMgr::ApplySpellCorrections()
 
 bool UtilityFollowerMgr::IsRealPlayer(Player const* player)
 {
-    if (!player)
-        return false;
-
-    WorldSession const* session = player->GetSession();
-    if (!session)
-        return false;
-
-    return !session->IsHeadless();
+    return player && !HasPlayerbotAI(player);
 }
 
 bool UtilityFollowerMgr::IsPlayerBot(Player const* player)
 {
-    return !IsRealPlayer(player);
+    return HasPlayerbotAI(player);
 }
-
